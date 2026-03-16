@@ -12,6 +12,7 @@ from .....core.tracing import traced_atomic_transaction
 from .....core.utils.url import prepare_url
 from .....permission.enums import AccountPermissions
 from .....plugins.manager import PluginsManager
+from .....wallet.utils import ensure_default_wallet_for_new_user
 from .....webhook.event_types import WebhookEventAsyncType
 from ....account.types import User
 from ....channel.utils import clean_channel, validate_channel
@@ -109,6 +110,7 @@ class CustomerCreate(BaseCustomerCreate):
             default_billing_address.save()
 
         cls._save(instance)
+        ensure_default_wallet_for_new_user(instance)
 
         if addresses_to_set_on_user:
             instance.addresses.set(addresses_to_set_on_user)

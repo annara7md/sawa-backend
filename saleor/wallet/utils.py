@@ -7,6 +7,7 @@ All wallet balance operations MUST go through these functions to ensure:
 - Idempotency where needed
 """
 
+import os
 from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -43,6 +44,11 @@ def wallet_qs_select_for_update():
     return Wallet.objects.select_for_update()
 
 
+def get_default_wallet_currency() -> str:
+    """Return the configured default currency for newly created wallets."""
+    return os.environ.get("DEFAULT_CURRENCY", "USD")
+
+
 def get_or_create_wallet(user: "User", currency: str) -> Wallet:
     """Get or create wallet for user and currency.
     
@@ -58,6 +64,16 @@ def get_or_create_wallet(user: "User", currency: str) -> Wallet:
         },
     )
     return wallet
+
+
+def ensure_default_wallet_for_new_user(
+    user: "User", currency: str | None = None
+) -> Wallet:
+    """Ensure a new user has a default wallet for the configured currency."""
+    return get_or_create_wallet(
+        user=user,
+        currency=currency or get_default_wallet_currency(),
+    )
 
 
 @traced_atomic_transaction()

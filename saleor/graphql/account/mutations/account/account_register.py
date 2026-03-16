@@ -9,6 +9,7 @@ from .....account.error_codes import AccountErrorCode
 from .....account.tasks import finish_creating_user
 from .....account.utils import RequestorAwareContext
 from .....core.utils.url import validate_storefront_url
+from .....wallet.utils import ensure_default_wallet_for_new_user
 from .....webhook.event_types import WebhookEventAsyncType
 from ....channel.utils import clean_channel
 from ....core import ResolveInfo
@@ -237,6 +238,8 @@ class AccountRegister(DeprecatedModelMutation):
         user_created = False
         if not user_exists:
             user_created = cls._save(instance)
+            if user_created:
+                ensure_default_wallet_for_new_user(instance)
 
         # moving logic to async task to prevent timing attacks
         finish_creating_user.delay(

@@ -9,10 +9,13 @@ from ..core.utils import from_global_id_or_error
 from ...permission.enums import PaymentPermissions
 from .filters import WalletFilterInput, WalletTopUpRequestFilterInput
 from .mutations.wallet_apply_to_checkout import WalletApplyToCheckout
+from .mutations.wallet_credit import WalletCredit
 from .mutations.wallet_manual_adjustment import WalletManualAdjustment
 from .mutations.wallet_order_refund import WalletOrderRefund
 from .mutations.wallet_refund import WalletRefund
+from .mutations.wallet_refund_for_wallet import WalletRefundForWallet
 from .mutations.wallet_remove_from_checkout import WalletRemoveFromCheckout
+from .mutations.wallet_set_active import WalletSetActive
 from .mutations.wallet_topup_approve import WalletTopUpApprove
 from .mutations.wallet_topup_reject import WalletTopUpReject
 from .mutations.wallet_topup_request_create import WalletTopUpRequestCreate
@@ -100,8 +103,11 @@ class WalletMutations(graphene.ObjectType):
     wallet_topup_request_create = WalletTopUpRequestCreate.Field()
     wallet_topup_approve = WalletTopUpApprove.Field()
     wallet_topup_reject = WalletTopUpReject.Field()
+    wallet_credit = WalletCredit.Field()
     wallet_manual_adjustment = WalletManualAdjustment.Field()
+    wallet_set_active = WalletSetActive.Field()
     wallet_refund = WalletRefund.Field()
+    wallet_refund_for_wallet = WalletRefundForWallet.Field()
     wallet_apply_to_checkout = WalletApplyToCheckout.Field()
     wallet_remove_from_checkout = WalletRemoveFromCheckout.Field()
     wallet_order_refund = WalletOrderRefund.Field()

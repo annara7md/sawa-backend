@@ -14,6 +14,8 @@ from ......core.tests.utils import get_site_context_payload
 from ......core.tokens import token_generator
 from ......core.utils.url import prepare_url
 from ......tests import race_condition
+from ......wallet.models import Wallet
+from ......wallet.utils import get_default_wallet_currency
 from .....tests.utils import get_graphql_content
 
 ACCOUNT_REGISTER_MUTATION = """
@@ -156,6 +158,8 @@ def test_customer_register(
     assert data["user"]["email"] == variables["input"]["email"]
     assert data["user"]["id"] == ""
     assert new_user.metadata == {"meta": "data"}
+    wallet = Wallet.objects.get(user=new_user, currency=get_default_wallet_currency())
+    assert wallet.current_balance_amount == 0
     assert new_user.language_code == "pl"
     assert new_user.first_name == variables["input"]["firstName"]
     assert new_user.last_name == variables["input"]["lastName"]

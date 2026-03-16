@@ -9,6 +9,8 @@ from ......core.notify import NotifyEventType
 from ......core.tests.utils import get_site_context_payload
 from ......core.utils.url import prepare_url
 from ......tests import race_condition
+from ......wallet.models import Wallet
+from ......wallet.utils import get_default_wallet_currency
 from .....tests.utils import get_graphql_content
 from ....tests.utils import convert_dict_keys_to_camel_case
 
@@ -162,7 +164,9 @@ def test_customer_create(
     assert data["user"]["defaultBillingAddress"]["metadata"] == metadata
 
     new_user = User.objects.get(email=email)
+    wallet = Wallet.objects.get(user=new_user, currency=get_default_wallet_currency())
     assert new_user.search_vector
+    assert wallet.current_balance_amount == 0
     params = urlencode({"email": new_user.email, "token": "token"})
     password_set_url = prepare_url(params, redirect_url)
     expected_payload = {

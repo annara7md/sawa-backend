@@ -1,10 +1,12 @@
 """Tests for wallet GraphQL mutations."""
 
-import pytest
 from decimal import Decimal
 from unittest.mock import patch
 
-from ....wallet.models import Wallet, WalletTopUpRequest
+import graphene
+import pytest
+
+from ....wallet.models import Wallet, WalletEntry, WalletTopUpRequest
 from ....wallet.error_codes import WalletErrorCode
 
 
@@ -60,6 +62,93 @@ WALLET_APPLY_TO_CHECKOUT_MUTATION = """
                     currency
                 }
                 walletReservationId
+            }
+            errors {
+                field
+                code
+                message
+            }
+        }
+    }
+"""
+
+WALLET_CREDIT_MUTATION = """
+    mutation WalletCredit($walletId: ID!, $amount: String!, $reason: String!, $note: String) {
+        walletCredit(walletId: $walletId, amount: $amount, reason: $reason, note: $note) {
+            wallet {
+                id
+                currentBalance {
+                    amount
+                    currency
+                }
+                isActive
+            }
+            entry {
+                id
+                entryType
+                amount {
+                    amount
+                    currency
+                }
+                reason
+                note
+            }
+            errors {
+                field
+                code
+                message
+            }
+        }
+    }
+"""
+
+WALLET_SET_ACTIVE_MUTATION = """
+    mutation WalletSetActive($walletId: ID!, $isActive: Boolean!) {
+        walletSetActive(walletId: $walletId, isActive: $isActive) {
+            wallet {
+                id
+                isActive
+            }
+            errors {
+                field
+                code
+                message
+            }
+        }
+    }
+"""
+
+WALLET_REFUND_FOR_WALLET_MUTATION = """
+    mutation WalletRefundForWallet(
+        $walletId: ID!
+        $orderNumber: String!
+        $amount: String!
+        $reason: String
+        $note: String
+    ) {
+        walletRefundForWallet(
+            walletId: $walletId
+            orderNumber: $orderNumber
+            amount: $amount
+            reason: $reason
+            note: $note
+        ) {
+            wallet {
+                id
+                currentBalance {
+                    amount
+                    currency
+                }
+            }
+            entry {
+                id
+                entryType
+                reason
+                note
+                order {
+                    id
+                    number
+                }
             }
             errors {
                 field
@@ -315,3 +404,127 @@ class TestWalletApplyToCheckout:
         errors = content["data"]["walletApplyToCheckout"]["errors"]
         assert len(errors) == 1
         # Should get checkout validation error since checkout doesn't belong to user
+
+
+@pytest.mark.django_db
+class TestWalletCredit:
+    """Test explicit wallet credit mutation."""
+
+    def test_wallet_credit_success(
+        self, staff_api_client, customer_user, permission_handle_payments
+    ):
+        wallet = Wallet.objects.create(user=customer_user, currency="USD")
+        variables = {
+            "walletId": graphene.Node.to_global_id("Wallet", wallet.pk),
+            "amount": "25.00",
+            "reason": "Add credit",
+            "note": "Manual top-up",
+        }
+
+        response = staff_api_client.post_graphql(
+            WALLET_CREDIT_MUTATION,
+            variables,
+            permissions=[permission_handle_payments],
+        )
+
+        content = response.json()
+        assert not content["data"]["walletCredit"]["errors"]
+
+        wallet.refresh_from_db()
+        assert wallet.current_balance_amount == Decimal("25")
+
+        entry = wallet.entries.get(entry_type=WalletEntry.ENTRY_TYPE_CREDIT)
+        assert entry.reason == "Add credit"
+        assert entry.note == "Manual top-up"
+
+        entry_data = content["data"]["walletCredit"]["entry"]
+        assert entry_data["entryType"] == "credit"
+        assert entry_data["amount"]["amount"] == 25.0
+
+
+@pytest.mark.django_db
+class TestWalletSetActive:
+    """Test wallet active state mutation."""
+
+    def test_wallet_set_active_success(
+        self, staff_api_client, customer_user, permission_handle_payments
+    ):
+        wallet = Wallet.objects.create(
+            user=customer_user,
+            currency="USD",
+            is_active=False,
+        )
+        variables = {
+            "walletId": graphene.Node.to_global_id("Wallet", wallet.pk),
+            "isActive": True,
+        }
+
+        response = staff_api_client.post_graphql(
+            WALLET_SET_ACTIVE_MUTATION,
+            variables,
+            permissions=[permission_handle_payments],
+        )
+
+        content = response.json()
+        assert not content["data"]["walletSetActive"]["errors"]
+
+        wallet.refresh_from_db()
+        assert wallet.is_active is True
+        assert content["data"]["walletSetActive"]["wallet"]["isActive"] is True
+
+
+@pytest.mark.django_db
+class TestWalletRefundForWallet:
+    """Test wallet refund mutation bound to an existing wallet."""
+
+    def test_wallet_refund_for_wallet_success(
+        self, staff_api_client, customer_user, order, permission_handle_payments
+    ):
+        wallet = Wallet.objects.create(user=customer_user, currency=order.currency)
+        order.user = customer_user
+        order.save(update_fields=["user"])
+        variables = {
+            "walletId": graphene.Node.to_global_id("Wallet", wallet.pk),
+            "orderNumber": str(order.number),
+            "amount": "30.00",
+            "reason": "Order correction",
+            "note": "Approved by staff",
+        }
+
+        response = staff_api_client.post_graphql(
+            WALLET_REFUND_FOR_WALLET_MUTATION,
+            variables,
+            permissions=[permission_handle_payments],
+        )
+
+        content = response.json()
+        assert not content["data"]["walletRefundForWallet"]["errors"]
+
+        wallet.refresh_from_db()
+        assert wallet.current_balance_amount == Decimal("30")
+
+        entry = wallet.entries.get(entry_type=WalletEntry.ENTRY_TYPE_REFUND)
+        assert entry.reason == "Order correction"
+        assert entry.note == "Approved by staff"
+        assert entry.order_id == order.pk
+
+    def test_wallet_refund_for_wallet_rejects_other_customer_order(
+        self, staff_api_client, customer_user, order, permission_handle_payments
+    ):
+        wallet = Wallet.objects.create(user=customer_user, currency=order.currency)
+        variables = {
+            "walletId": graphene.Node.to_global_id("Wallet", wallet.pk),
+            "orderNumber": str(order.number),
+            "amount": "30.00",
+        }
+
+        response = staff_api_client.post_graphql(
+            WALLET_REFUND_FOR_WALLET_MUTATION,
+            variables,
+            permissions=[permission_handle_payments],
+        )
+
+        content = response.json()
+        errors = content["data"]["walletRefundForWallet"]["errors"]
+        assert len(errors) == 1
+        assert errors[0]["code"] == WalletErrorCode.INVALID_ORDER_STATE.name
