@@ -26,6 +26,9 @@ def resolve_wallet(info, id):
                 }
             )
 
+        if wallet is None:
+            return None
+
         # User can view own wallet or staff with permission can view any
         if wallet.user_id != user.id:
             if not user.has_perm(PaymentPermissions.HANDLE_PAYMENTS):

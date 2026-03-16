@@ -13,8 +13,9 @@ class WalletByIdLoader(DataLoader):
     context_key = "wallet_by_id"
 
     def batch_load(self, keys):
-        wallets = Wallet.objects.in_bulk(keys)
-        return [wallets.get(wallet_id) for wallet_id in keys]
+        normalized_keys = [UUID(str(wallet_id)) for wallet_id in keys]
+        wallets = Wallet.objects.in_bulk(normalized_keys)
+        return [wallets.get(wallet_id) for wallet_id in normalized_keys]
 
 
 class WalletByUserIdLoader(DataLoader):
