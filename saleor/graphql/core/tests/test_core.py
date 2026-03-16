@@ -5,20 +5,22 @@ from unittest.mock import patch
 import django_filters
 import graphene
 import pytest
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.utils import timezone
 from graphene import InputField
 from micawber import ProviderException, ProviderRegistry
 
 from ....core.exceptions import UnsupportedMediaProviderException
+from ....permission.models import Permission as DjangoPermission
 from ....core.utils.validators import get_oembed_data
 from ....product import ProductMediaTypes
 from ....product.models import Product, ProductChannelListing
 from ....thumbnail import FILE_NAME_MAX_LENGTH
 from ...tests.utils import get_graphql_content, get_graphql_content_from_response
-from ...utils import requestor_is_superuser
+from ...utils import format_permissions_for_display, requestor_is_superuser
 from ...utils.filters import filter_range_field, reporting_period_to_date
-from ..enums import ReportingPeriod
+from ..enums import PermissionEnum, ReportingPeriod
 from ..filters import EnumFilter
 from ..filters.filter_input import FilterInputObjectType
 from ..mutations import BaseMutation, ModelWithExtRefMutation
@@ -241,6 +243,25 @@ def test_requestor_is_superuser_for_superuser(superuser):
 def test_requestor_is_superuser_for_app(app):
     result = requestor_is_superuser(app)
     assert result is False
+
+
+def test_format_permissions_for_display_falls_back_to_known_codename():
+    content_type, _created = ContentType.objects.get_or_create(
+        app_label="wallet", model="wallet"
+    )
+    permission, _created = DjangoPermission.objects.get_or_create(
+        codename="handle_payments",
+        content_type=content_type,
+        defaults={"name": "Can handle wallet payments."},
+    )
+
+    result = format_permissions_for_display(
+        DjangoPermission.objects.filter(pk=permission.pk)
+    )
+
+    assert len(result) == 1
+    assert result[0].code == PermissionEnum.HANDLE_PAYMENTS
+    assert result[0].name == permission.name
 
 
 @pytest.mark.vcr

@@ -18,6 +18,7 @@ from jwt import InvalidTokenError
 from ...account.models import User
 from ...app.models import App
 from ...core.exceptions import CircularSubscriptionSyncEvent, PermissionDenied
+from ...permission.enums import get_permissions_enum_dict
 from ..core.enums import PermissionEnum
 from ..core.types import TYPES_WITH_DOUBLE_ID_AVAILABLE, Permission
 from ..core.utils import from_global_id_or_error
@@ -190,15 +191,26 @@ def format_permissions_for_display(permissions):
     """
     permissions_data = permissions.annotate(
         formatted_codename=Concat("content_type__app_label", Value("."), "codename")
-    ).values("name", "formatted_codename")
+    ).values("name", "formatted_codename", "codename")
 
     formatted_permissions = [
         Permission(
-            code=PermissionEnum.get(data["formatted_codename"]), name=data["name"]
+            code=_get_permission_enum(data["formatted_codename"], data["codename"]),
+            name=data["name"],
         )
         for data in permissions_data
     ]
     return formatted_permissions
+
+
+def _get_permission_enum(formatted_codename: str, codename: str):
+    try:
+        return PermissionEnum.get(formatted_codename)
+    except ValueError:
+        for permission in get_permissions_enum_dict().values():
+            if permission.codename == codename:
+                return PermissionEnum[permission.name]
+        raise
 
 
 def get_user_or_app_from_context(context: "SaleorContext") -> App | User | None:
